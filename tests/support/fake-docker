@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# FAKE DOCKER
+# Stands in for `docker compose` in the import and export tests. `ps` reports the n8n service as running. `exec`
+# runs the command locally, except the n8n CLI: `import:workflow` copies the files into the folder named by
+# `FAKE_N8N_DB`, and `export:workflow` writes them back with the state a real instance adds, namely credential
+# references, an instance ID, static data, and timestamps, plus one unrelated workflow that must not be exported.
+
+set -euo pipefail
+
+[[ "$1" == compose ]] || exit 1
+shift
+
+case "$1" in
+  ps)
+    echo n8n
+    ;;
+  exec)
+    shift
+    [[ "$1" == -T ]] && shift
+    [[ "$1" == n8n ]] && shift
+    if [[ "$1" != n8n ]]; then
+      exec "$@"
+    fi
+    case "$2" in
+      import:workflow)
+        cp "${4#--input=}"/*.json "$FAKE_N8N_DB/"
+        ;;
+      export:workflow)
+        output="${5#--output=}"
+        mkdir -p "$output"
+        for file in "$FAKE_N8N_DB"/*.json; do
+          node -e '
+            const fs = require("fs");
+            const workflow = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            for (const node of workflow.nodes) {
+              if (/gmail|Sheets|http/.test(node.type)) node.credentials = { stored: { id: "CREDENTIAL1", name: "stored" } };
+            }
+            Object.assign(workflow, {
+              active: true, versionId: "VERSION1", meta: { instanceId: "INSTANCE1" },
+              staticData: { trigger: { possibleDuplicates: ["GMAILMESSAGE1"] } }, createdAt: "t", updatedAt: "t",
+            });
+            fs.writeFileSync(`${process.argv[2]}/${workflow.id}.json`, JSON.stringify(workflow));
+          ' "$file" "$output"
+        done
+        printf '{"id":"UnrelatedFlow001","name":"private","nodes":[],"connections":{}}' > "$output/UnrelatedFlow001.json"
+        ;;
+    esac
+    ;;
+esac
