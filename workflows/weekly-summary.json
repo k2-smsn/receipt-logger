@@ -1,0 +1,189 @@
+{
+  "id": "RcptLogWeekly001",
+  "name": "weekly-summary",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                0
+              ],
+              "triggerAtHour": 20,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "b968b42c-570c-495d-ad4c-50b43a454713",
+      "name": "Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "__RECEIPTS_SHEET_ID__",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Receipts",
+          "mode": "name"
+        },
+        "options": {
+          "dataLocationOnSheet": {
+            "values": {
+              "rangeDefinition": "specifyRangeA1",
+              "range": "A:H"
+            }
+          }
+        }
+      },
+      "id": "73d97b66-43fd-4db5-89d0-02940fbbb448",
+      "name": "Read rows",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        220,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// FILTER LAST 7 DAYS\n// Keeps the sheet rows logged in the 7 days before this run. Rows are chosen by `Logged At`, the moment the workflow\n// wrote them, and not by the purchase date. The summary runs every 7 days, so each receipt is counted in exactly one\n// summary, including a receipt logged just after a summary or one whose purchase date is weeks old. A row added by\n// hand without a readable `Logged At` is chosen by its purchase date instead, over the last 7 calendar days in\n// Asia/Manila. Rows with a date or amount that cannot be read are counted, not kept. Blank rows are ignored.\n\nconst TIMEZONE = 'Asia/Manila';\nconst WINDOW_DAYS = 7;\nconst DAY_MS = 24 * 60 * 60 * 1000;\nconst DATE_PATTERN = /^\\d{4}-\\d{2}-\\d{2}$/;\nconst CURRENCY_PATTERN = /^[A-Z]{3}$/;\nconst MAX_CATEGORY_LENGTH = 30;\n\nconst range = computeWindow(new Date(), TIMEZONE, WINDOW_DAYS);\nconst rows = readNonBlankRows($input.all());\n\nreturn [{ json: selectWeek(rows, range) }];\n\nfunction selectWeek(rows, range) {\n  const readable = rows.filter(isReadableRow);\n  return {\n    windowStart: range.startDate,\n    windowEnd: range.endDate,\n    rows: readable.filter((row) => isInWindow(row, range)).map(toSummaryRow),\n    unreadableCount: rows.length - readable.length,\n  };\n}\n\nfunction readNonBlankRows(items) {\n  return items.map((item) => item.json).filter((row) => !isBlankRow(row));\n}\n\nfunction computeWindow(now, timeZone, days) {\n  const endDate = formatLocalDate(now, timeZone);\n  return {\n    startTime: now.getTime() - days * DAY_MS,\n    endTime: now.getTime(),\n    startDate: shiftDate(endDate, -(days - 1)),\n    endDate,\n  };\n}\n\nfunction formatLocalDate(date, timeZone) {\n  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);\n}\n\nfunction shiftDate(isoDate, days) {\n  const [year, month, day] = isoDate.split('-').map(Number);\n  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);\n}\n\n// `Read rows` outputs an empty item when the sheet has no data, which is not a receipt.\nfunction isBlankRow(row) {\n  return ['Date', 'Vendor', 'Amount'].every((key) => row[key] === undefined || row[key] === null || row[key] === '');\n}\n\nfunction isReadableRow(row) {\n  return typeof row.Date === 'string' && DATE_PATTERN.test(row.Date.trim()) && Number.isFinite(readAmount(row.Amount));\n}\n\nfunction readAmount(value) {\n  if (typeof value === 'number') return value;\n  if (typeof value === 'string' && value.trim() !== '') return Number(value.replace(/,/g, ''));\n  return NaN;\n}\n\n// The window includes its end and excludes its start, so a row logged exactly at a run belongs to that run only.\nfunction isInWindow(row, range) {\n  const loggedAt = readLoggedAt(row['Logged At']);\n  if (loggedAt !== null) return loggedAt > range.startTime && loggedAt <= range.endTime;\n  const date = row.Date.trim();\n  return date >= range.startDate && date <= range.endDate;\n}\n\nfunction readLoggedAt(value) {\n  if (typeof value !== 'string' || value.trim() === '') return null;\n  const time = Date.parse(value);\n  return Number.isNaN(time) ? null : time;\n}\n\nfunction toSummaryRow(row) {\n  return {\n    date: row.Date.trim(),\n    vendor: String(row.Vendor ?? ''),\n    amount: readAmount(row.Amount),\n    currency: readCurrency(row.Currency),\n    category: readCategory(row.Category),\n  };\n}\n\n// Sheet cells can be edited by hand, so anything but a three-letter code counts as no currency.\nfunction readCurrency(value) {\n  const code = typeof value === 'string' ? value.trim().toUpperCase() : '';\n  return CURRENCY_PATTERN.test(code) ? code : null;\n}\n\nfunction readCategory(value) {\n  const text = typeof value === 'string' ? value.replace(/[\\u0000-\\u001f\\u007f]/g, ' ').trim().toLowerCase() : '';\n  return text === '' ? 'other' : text.slice(0, MAX_CATEGORY_LENGTH);\n}\n"
+      },
+      "id": "fefae60c-a451-47de-a690-19dbbfb50e70",
+      "name": "Filter last 7 days",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// AGGREGATE\n// Totals the week's receipts per currency. Amounts in different currencies are never added together, and the\n// largest charges are ranked within each currency, because comparing amounts across currencies means nothing.\n// Rows with no currency are grouped under `null`.\n\nconst TOP_CHARGES = 3;\n\nconst week = $input.first().json;\n\nreturn [{\n  json: {\n    windowStart: week.windowStart,\n    windowEnd: week.windowEnd,\n    receiptCount: week.rows.length,\n    unreadableCount: week.unreadableCount,\n    currencies: groupByCurrency(week.rows).map(summarizeCurrency),\n  },\n}];\n\nfunction groupByCurrency(rows) {\n  const groups = new Map();\n  for (const row of rows) groups.set(row.currency, [...(groups.get(row.currency) ?? []), row]);\n  return [...groups.entries()].map(([currency, entries]) => ({ currency, rows: entries }));\n}\n\nfunction summarizeCurrency(group) {\n  return {\n    currency: group.currency,\n    total: sumAmounts(group.rows),\n    receiptCount: group.rows.length,\n    categories: totalByCategory(group.rows),\n    topCharges: largestCharges(group.rows, TOP_CHARGES),\n  };\n}\n\n// Summing whole cents avoids floating point drift, such as `0.1 + 0.2` giving `0.30000000000000004`.\nfunction sumAmounts(rows) {\n  return rows.reduce((cents, row) => cents + Math.round(row.amount * 100), 0) / 100;\n}\n\nfunction totalByCategory(rows) {\n  const categories = [...new Set(rows.map((row) => row.category))];\n  return categories\n    .map((category) => ({ category, total: sumAmounts(rows.filter((row) => row.category === category)) }))\n    .sort((a, b) => b.total - a.total || a.category.localeCompare(b.category));\n}\n\nfunction largestCharges(rows, count) {\n  return [...rows]\n    .sort((a, b) => b.amount - a.amount || a.date.localeCompare(b.date))\n    .slice(0, count)\n    .map(({ date, vendor, amount }) => ({ date, vendor, amount }));\n}\n"
+      },
+      "id": "ff300efd-c77e-4393-8ccb-3167837e13da",
+      "name": "Aggregate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// BUILD EMAIL\n// Writes the weekly summary as a plain text email, covering the receipts logged since the previous summary. The\n// subject gives the total per currency. The body has one block per currency with its category totals and largest\n// charges, then the count of rows that could not be read.\n\nconst TIMEZONE = 'Asia/Manila';\nconst UNKNOWN_CURRENCY = 'no currency';\nconst MAX_VENDOR_LENGTH = 60;\n\nconst summary = $input.first().json;\n\nreturn [{ json: { subject: buildSubject(summary), body: buildBody(summary) } }];\n\nfunction buildSubject(data) {\n  if (data.currencies.length === 0) return 'Weekly receipts: no receipts this week';\n  return `Weekly receipts: ${data.currencies.map((group) => formatMoney(group.total, group.currency)).join(' + ')}`;\n}\n\nfunction buildBody(data) {\n  return [\n    `Receipts logged from ${data.windowStart} to ${data.windowEnd} (${TIMEZONE})`,\n    '',\n    ...(data.currencies.length === 0 ? ['No receipts were logged this week.', ''] : data.currencies.flatMap(describeCurrency)),\n    `Rows with an unreadable date or amount: ${data.unreadableCount}`,\n  ].join('\\n');\n}\n\nfunction describeCurrency(group) {\n  return [\n    `${formatMoney(group.total, group.currency)} across ${group.receiptCount} ${group.receiptCount === 1 ? 'receipt' : 'receipts'}`,\n    ...group.categories.map((entry) => `  ${entry.category.padEnd(14)}${formatAmount(entry.total).padStart(12)}`),\n    'Largest charges:',\n    ...group.topCharges.map((charge) => `  ${charge.date}  ${cleanVendor(charge.vendor)}  ${formatMoney(charge.amount, group.currency)}`),\n    '',\n  ];\n}\n\nfunction formatMoney(amount, currency) {\n  return `${formatAmount(amount)} ${currency ?? `(${UNKNOWN_CURRENCY})`}`;\n}\n\nfunction formatAmount(amount) {\n  return new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);\n}\n\n// Vendor names come from email content, so control characters and the formula guard apostrophe are removed and\n// the name is shortened before it goes into the email.\nfunction cleanVendor(vendor) {\n  const text = String(vendor).replace(/[\\u0000-\\u001f\\u007f]/g, ' ').replace(/^'/, '').trim();\n  return (text || 'unknown vendor').slice(0, MAX_VENDOR_LENGTH);\n}\n"
+      },
+      "id": "6cbc3b1c-bf00-4f34-a595-be7a0205d4b6",
+      "name": "Build email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "__USER_EMAIL__",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.body }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "f073c227-31bc-47fa-9a9e-fa86a8bfaea4",
+      "name": "Send",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        0
+      ],
+      "webhookId": "8f8137f3-921c-4f71-83d5-9aeb41fab80c"
+    }
+  ],
+  "connections": {
+    "Schedule": {
+      "main": [
+        [
+          {
+            "node": "Read rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read rows": {
+      "main": [
+        [
+          {
+            "node": "Filter last 7 days",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter last 7 days": {
+      "main": [
+        [
+          {
+            "node": "Aggregate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate": {
+      "main": [
+        [
+          {
+            "node": "Build email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build email": {
+      "main": [
+        [
+          {
+            "node": "Send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Manila",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "RcptLogErrNotify"
+  },
+  "pinData": {},
+  "active": false,
+  "tags": []
+}

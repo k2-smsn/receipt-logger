@@ -1,0 +1,83 @@
+{
+  "id": "RcptLogErrNotify",
+  "name": "error-notifier",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "6c3a5d17-b7ed-4c78-a298-1c621c955827",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// BUILD NOTICE\n// Writes the failure notice from the Error Trigger output. It names the workflow, the failing node, the error\n// message, and the execution link. It never includes email bodies, receipt fields, or stack traces, and the error\n// message is shortened, because some node errors quote the data they failed on.\n\nconst MAX_MESSAGE_LENGTH = 300;\n\nconst failure = $input.first().json;\n\nreturn [{ json: { subject: buildSubject(failure), body: buildBody(failure) } }];\n\nfunction buildSubject(data) {\n  return `n8n failure: ${singleLine(data.workflow?.name ?? 'unknown workflow', 100)}`;\n}\n\nfunction buildBody(data) {\n  const execution = data.execution ?? {};\n  const error = execution.error ?? data.trigger?.error ?? {};\n  return [\n    `Workflow: ${singleLine(data.workflow?.name ?? 'unknown', 100)}`,\n    `Failed node: ${singleLine(error.node?.name ?? execution.lastNodeExecuted ?? 'unknown', 100)}`,\n    `Error: ${singleLine(error.message ?? 'no message', MAX_MESSAGE_LENGTH)}`,\n    `Execution: ${execution.url ?? 'not saved, see the executions list'}`,\n    `Execution ID: ${execution.id ?? 'none'}`,\n    `Mode: ${execution.mode ?? data.trigger?.mode ?? 'unknown'}`,\n    '',\n    'Open the execution to see the details. Receipts are deduplicated by Gmail message ID, so retrying the failed',\n    'execution from the executions list never adds a row twice.',\n  ].join('\\n');\n}\n\nfunction singleLine(value, maxLength) {\n  const text = String(value).replace(/[\\u0000-\\u001f\\u007f]+/g, ' ').replace(/\\s+/g, ' ').trim();\n  return text.length > maxLength ? `${text.slice(0, maxLength - 3)}...` : text;\n}\n"
+      },
+      "id": "79333f7f-2bc9-44f3-9bb5-5bfb5f385624",
+      "name": "Build notice",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "__USER_EMAIL__",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.body }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "ab8f1b78-6702-420c-8c26-024f7c9fc781",
+      "name": "Send",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ],
+      "webhookId": "4dcf4204-5140-427b-97b1-dc73522b3707"
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Build notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build notice": {
+      "main": [
+        [
+          {
+            "node": "Send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Manila",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "active": false,
+  "tags": []
+}
