@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# PRE-COMMIT
+# Blocks a commit when the staged files contain credentials or personal data.
+# Enable it once per clone with `git config core.hooksPath .githooks`.
+
+set -euo pipefail
+exec "$(git rev-parse --show-toplevel)/scripts/check-secrets.sh" --staged

@@ -1,0 +1,7 @@
+# Every text file is stored and checked out with LF endings, so shell scripts run on Linux even when the
+# repository is cloned on Windows.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.gif binary

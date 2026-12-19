@@ -1,0 +1,26 @@
+# SECRETS AND LOCAL CONFIGURATION
+.env
+.env.*
+!.env.example
+*.env.local
+*.pem
+*.key
+*.p12
+credentials*.json
+client_secret*.json
+
+# LOCAL DATA
+# Real receipts, n8n exports that have not been scrubbed, and evaluation output never leave the machine.
+data/
+samples/private/
+.export/
+.eval/
+
+# TOOLING
+node_modules/
+coverage/
+*.log
+
+# OPERATING SYSTEM
+.DS_Store
+Thumbs.db
