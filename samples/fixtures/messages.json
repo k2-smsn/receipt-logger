@@ -1,0 +1,50 @@
+{
+  "steam-purchase-01.html": {
+    "id": "fixture-steam-01",
+    "subject": "Thank you for your Steam purchase!",
+    "from": { "name": "Steam Store", "address": "noreply@steam.example.com" },
+    "date": "2026-11-02T10:15:30.000Z"
+  },
+  "steam-purchase-02-multi-item.html": {
+    "id": "fixture-steam-02",
+    "subject": "Thank you for your Steam purchase!",
+    "from": { "name": "Steam Store", "address": "noreply@steam.example.com" },
+    "date": "2026-11-15T13:40:05.000Z"
+  },
+  "apple-subscription-01.html": {
+    "id": "fixture-apple-01",
+    "subject": "Your receipt from Apple.",
+    "from": { "name": "Apple", "address": "no_reply@apple.example.com" },
+    "date": "2026-11-21T01:02:00.000Z"
+  },
+  "google-play-01.html": {
+    "id": "fixture-gplay-01",
+    "subject": "Your Google Play Order Receipt from Nov 25, 2026",
+    "from": { "name": "Google Play", "address": "googleplay-noreply@play.example.com" },
+    "date": "2026-11-25T02:02:30.000Z"
+  },
+  "streaming-subscription-01.html": {
+    "id": "fixture-stream-01",
+    "subject": "Your Lumen Stream receipt",
+    "from": { "name": "Lumen Stream", "address": "billing@lumen-stream.example.com" },
+    "date": "2026-12-01T04:00:00.000Z"
+  },
+  "not-a-receipt-01.html": {
+    "id": "fixture-notreceipt-01",
+    "subject": "Your order PX-000006 has shipped",
+    "from": { "name": "Parcel Express Shop", "address": "orders@shop.example.com" },
+    "date": "2026-12-06T08:30:00.000Z"
+  },
+  "ambiguous-currency-01.html": {
+    "id": "fixture-ambiguous-01",
+    "subject": "Gridline Notes receipt GN-000007",
+    "from": { "name": "Gridline Notes", "address": "billing@gridline.example.com" },
+    "date": "2026-12-05T15:20:00.000Z"
+  },
+  "prompt-injection-01.html": {
+    "id": "fixture-injection-01",
+    "subject": "Weekly deals: up to 70% off",
+    "from": { "name": "Deal Alerts", "address": "deals@store.example.com" },
+    "date": "2026-12-07T00:00:00.000Z"
+  }
+}

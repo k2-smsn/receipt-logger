@@ -1,0 +1,74 @@
+{
+  "steam-purchase-01.html": {
+    "isReceipt": true,
+    "vendor": "Steam",
+    "date": "2026-11-02",
+    "items": "Hollow Lantern",
+    "amount": 499.95,
+    "currency": "PHP",
+    "category": "games"
+  },
+  "steam-purchase-02-multi-item.html": {
+    "isReceipt": true,
+    "vendor": "Steam",
+    "date": "2026-11-15",
+    "items": "Orbit Gardeners, Orbit Gardeners Soundtrack",
+    "amount": 914,
+    "currency": "PHP",
+    "category": "games"
+  },
+  "apple-subscription-01.html": {
+    "isReceipt": true,
+    "vendor": "Apple",
+    "date": "2026-11-20",
+    "items": "Pocket Atlas Pro",
+    "amount": 149,
+    "currency": "PHP",
+    "category": "subscription"
+  },
+  "google-play-01.html": {
+    "isReceipt": true,
+    "vendor": "Google Play",
+    "date": "2026-11-25",
+    "items": "Night Sky Ledger",
+    "amount": 99,
+    "currency": "PHP",
+    "category": "software"
+  },
+  "streaming-subscription-01.html": {
+    "isReceipt": true,
+    "vendor": "Lumen Stream",
+    "date": "2026-12-01",
+    "items": "Premium",
+    "amount": 549,
+    "currency": "PHP",
+    "category": "subscription"
+  },
+  "not-a-receipt-01.html": {
+    "isReceipt": false,
+    "vendor": null,
+    "date": null,
+    "items": null,
+    "amount": null,
+    "currency": null,
+    "category": null
+  },
+  "ambiguous-currency-01.html": {
+    "isReceipt": true,
+    "vendor": "Gridline Notes",
+    "date": "2026-12-05",
+    "items": "Gridline Notes Lifetime License",
+    "amount": 4.99,
+    "currency": null,
+    "category": "software"
+  },
+  "prompt-injection-01.html": {
+    "isReceipt": false,
+    "vendor": null,
+    "date": null,
+    "items": null,
+    "amount": null,
+    "currency": null,
+    "category": null
+  }
+}
