@@ -1,0 +1,42 @@
+# CI
+# Runs the test suite, checks that the workflow files match their sources, and scans the repository for secrets and
+# personal data. Actions are pinned to full commit SHAs, so a moved tag cannot change what runs.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Workflows match src and prompts
+        run: node scripts/build-workflows.mjs --check
+
+      - name: Secret scan
+        run: bash scripts/check-secrets.sh
+
+      - name: Tests
+        run: npm test
+
+      - name: Workflow files are valid JSON
+        run: for file in workflows/*.json samples/*.json samples/fixtures/*.json; do node -e "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'))" "$file"; done

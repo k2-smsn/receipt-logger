@@ -37,11 +37,22 @@ cannot be scoped and is easy to leak. OAuth tokens are issued per app, can be re
 page at any time, and never expose the account password. The label filter limits the workflow to mail the owner
 has chosen to route to it.
 
-**Caveat on scopes:** the original goal was the read-only scope `gmail.readonly`. n8n's built-in Gmail credential
-requests a fixed, broader set of Gmail scopes, because the same credential also powers the send and modify
-operations of the Gmail node. The weekly summary and the error notifier send mail, so they need a sending scope
-anyway. The workflows themselves only read labeled mail and send to one configured address. See
-[Gmail credential scopes](#gmail-credential-scopes) for the details and the stricter alternative.
+**Least privilege:** n8n 2.x lets each Google credential replace its default scopes. The default Gmail credential
+asks for full mailbox access, so this project uses two Gmail credentials with custom scopes instead:
+
+| Credential | Scope | Used by |
+|---|---|---|
+| Gmail read | `https://www.googleapis.com/auth/gmail.readonly` | `Gmail: New receipt` |
+| Gmail send | `https://www.googleapis.com/auth/gmail.send` | `Send` in `weekly-summary` and `error-notifier` |
+| Google Sheets | `https://www.googleapis.com/auth/spreadsheets` | `Lookup existing`, `Append to sheet`, `Read rows` |
+
+This was checked against the n8n 2.49.9 source. The trigger only lists and fetches messages. The send operation
+calls only `messages.send`, as long as the node's Sender Name option stays empty, because that option reads the
+account profile. The Sheets nodes use the Drive API only for the spreadsheet picker and for deleting spreadsheets,
+neither of which these workflows use, so the default Drive scopes are dropped. Pick the spreadsheet by ID.
+
+The sending scope was not in the original plan. It is needed because the weekly summary and the error notifier send
+mail, and a separate send-only credential keeps the reading credential read-only.
 
 ## 4. Google Sheets as storage, not n8n Data Tables
 
@@ -129,21 +140,28 @@ program (formula injection).
 **Why:** n8n stores each execution's input and output, which includes email bodies. Seven days is enough to review
 skipped messages and retry failures, and limits how much personal data sits in the database.
 
-## 12. Timezone `Asia/Manila`
+## 12. The weekly summary counts receipts by when they were logged
+
+**Chosen:** the summary includes the rows whose `Logged At` falls in the 7 days before the run. A row added by hand
+without a readable `Logged At` falls back to its purchase date.
+
+**Considered:** the rows whose purchase date falls in the last 7 calendar days, as first planned.
+
+**Why:** a receipt often arrives after the day of purchase. A purchase on Sunday evening logged after the 20:00
+summary, or a billing-period receipt dated weeks earlier, would fall outside every purchase-date window and never
+appear in any summary. Because the schedule repeats every 7 days, a window over the logging time counts each receipt
+in exactly one summary. The email still shows each charge with its purchase date.
+
+## 13. A receipt with no stated date takes the email send date
+
+**Chosen:** the prompt gives the model the email's send date, as a calendar date in `Asia/Manila`, to complete a date
+written without a year. When the receipt states no purchase date at all, `Parse JSON` uses the send date. A date
+that is present but malformed is still rejected.
+
+**Why:** some renewal receipts state only the amount. Rejecting them would leave real charges out of the sheet,
+while the send date is at most a day or two from the charge.
+
+## 14. Timezone `Asia/Manila`
 
 All schedules, the weekly window, and the `Logged At` timestamp use `Asia/Manila`. Change `GENERIC_TIMEZONE` and
 `TZ` in `docker-compose.yml`, and the `timezone` setting of each workflow, to use another zone.
-
-## Gmail credential scopes
-
-n8n's Gmail OAuth2 credential requests its scopes itself and does not let the user narrow them. Verify the current
-list in the credential's documentation for the pinned n8n version. To keep reading strictly read-only, two options
-exist:
-
-1. Keep the Gmail Trigger for reading, and send the weekly summary and error notices through a separate channel such
-   as SMTP with an app-specific mailbox.
-2. Replace the Gmail Trigger with a Schedule Trigger and an HTTP Request node that calls the Gmail API with a generic
-   Google OAuth2 credential limited to `https://www.googleapis.com/auth/gmail.readonly`.
-
-Both trade setup simplicity for a narrower grant. The default setup keeps the built-in nodes, because the weekly
-summary needs to send mail in any case.

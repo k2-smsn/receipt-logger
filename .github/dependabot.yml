@@ -1,0 +1,10 @@
+# DEPENDABOT
+# Opens a pull request when a pinned GitHub Action has a new release, so the commit SHAs in CI stay current. The
+# project has no npm dependencies, and the n8n image is upgraded by hand after running `scripts/verify-nodes.cjs`.
+
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

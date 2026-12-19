@@ -56,3 +56,101 @@ A dated record of each phase: what was done, what failed, and what changed. Newe
 
 - `env_file: .env` was replaced by an explicit `environment` list, so secrets meant for host tools stay on the host.
 - `restart: unless-stopped` instead of `always`, so a deliberate `docker compose stop` is respected after a reboot.
+
+## 2026-12-19: Main workflow, weekly summary, and error notifier
+
+**Done**
+
+- `prompts/gemini-extract.txt` (prompt version 1) and three workflows in `workflows/`, with every Code node kept as a
+  file in `src/` and embedded by `npm run build`.
+- `scripts/import-workflows.sh` and `scripts/export-workflows.sh`, with placeholders for the sheet ID, the email
+  address, and the model name, and a scrub that removes credentials, static data, pinned data, and instance IDs.
+- `scripts/verify-nodes.cjs` checks the workflows against the node definitions of a real n8n release.
+
+**Verified against n8n 2.49.9**
+
+- Every node passed `scripts/verify-nodes.cjs` with `n8n-nodes-base` 2.49.9, `n8n-workflow` 2.49.7, and `n8n-core`
+  2.49.9: known type and version, every parameter recognized and visible, no missing required parameter. The check
+  caught a planted wrong version, an inverted IF operator, and a misspelled option when tested against a broken copy.
+- Both IF nodes were evaluated with n8n's own filter engine for true, false, and missing values.
+- The poll schedule becomes the cron `*/15` minutes. The weekly schedule becomes `0 20 * * 0` plus a random second,
+  in the workflow's `Asia/Manila` timezone.
+- The `import:workflow --separate --input` and `export:workflow --all --separate --output` flags were read from the
+  CLI source. Import keeps the workflow IDs, so the error workflow links survive. Import skips an invalid file with
+  only a warning, so a test asserts every workflow has `nodes` and `connections`.
+- Nodes use the versions the 2.49.9 editor creates: Gmail Trigger 1.4, HTTP Request 4.5, IF 2.4, Google Sheets 4.7,
+  Schedule Trigger 1.4, Gmail 2.2, Code 2.
+
+**Findings that changed the design**
+
+- The Gmail Trigger's Read Status filter defaults to unread only, which would silently skip any receipt opened before
+  the next poll. It is set to read and unread.
+- n8n 2.x Google credentials accept custom scopes. The Gmail read credential uses only `gmail.readonly`, the send
+  credential only `gmail.send`, and the Sheets credential only `spreadsheets`. The trigger calls only the label list
+  (for the editor dropdown) and `messages.list` and `messages.get` in raw format, all covered by `gmail.readonly`. The
+  send operation reads the account profile only when Sender Name is set, so that option stays empty.
+- The Gmail Trigger keeps Gmail message IDs in workflow static data, so the export scrub removes static data.
+- The Gmail node appends an n8n attribution footer by default from version 2.1. It is turned off.
+- Sheets append with Minimise API Calls writes with one append request instead of a read followed by an update.
+- In n8n 2.x a workflow is turned on by publishing it, not by an Active toggle. The setup steps say so.
+- The prompt gained one rule and a delimited data block, so text inside an email is treated as data. The JSON
+  contract is unchanged.
+- `Build prompt` and `Check duplicates` were added to the node chain. The first keeps the prompt in one versioned file;
+  the second reads the sheet once per run and also catches the same message twice in one run.
+- Sheets are written in raw mode with an apostrophe guard on text that starts like a formula.
+
+**Tested**
+
+- `npm test`: 76 tests pass. They run each Code node, exactly as embedded in the workflow files, in an isolated
+  context that has only what the n8n task runner offers.
+- All eight fixtures pass through the main workflow with the expected answers standing in for the model. Six rows
+  are written, the shipping notice and the injection attempt are skipped, a second run writes nothing, and the same
+  message twice in one run is written once.
+- The weekly totals match a hand calculation, with currencies kept apart.
+- `npm run evaluate` has not been run, because it needs a Gemini API key. See the pending manual steps.
+
+**Failed and fixed**
+
+- A constant declared after the top-level `return` of a Code node is never initialized, because n8n runs the code as
+  a function body. It was caught in review and a test now fails on any such declaration.
+- The first n8n install for verification was rolled back because the scratch folder had the same package name as
+  n8n, and a second failed on a network reset. Installing only `n8n-workflow`, `n8n-nodes-base`, and `n8n-core`
+  worked.
+- `N8N_ENCRYPTION_KEY=` inside the secret scanner's own pattern and inside the `sed` call of `init-env.sh` triggered
+  the scanner. Both were rewritten so they no longer look like an assignment.
+
+## 2026-12-19: Review fixes
+
+A code review of the whole change gave nine findings. Seven were fixed, one was already handled, and one was a
+staging slip.
+
+**Fixed**
+
+- **Quadratic regular expression.** Stripping tags with `<[^>]*>` took about 117 seconds on 300,000 characters of
+  unclosed `<`, so one crafted email could stall a poll. The pattern is now `<[^<>]*>` and runs in 2 ms. Two regression
+  tests cover it, and ten other adversarial inputs were timed through the whole cleaner, all in linear time.
+- **Weekly window.** Rows are chosen by `Logged At` instead of the purchase date, so a receipt logged after the summary
+  that covers its date is no longer skipped by every summary. See decision 12.
+- **Receipts without a date.** The prompt now carries the email send date, and `Parse JSON` uses it when the receipt
+  states none. See decision 13. Prompt version 2.
+- **Delimiters in the subject and sender.** They are stripped from the subject and sender too, not only the body.
+- **Cached titles in exports.** The export scrub removes `cachedResultName` and `cachedResultUrl`, which n8n stores
+  when a spreadsheet is picked from a list and which can hold a personal spreadsheet title.
+- **Unclean currency and category in the summary.** Currency is kept only as a three-letter code, and category is
+  stripped of control characters and capped at 30 characters.
+- **Rate limit margin.** Gemini requests are spaced 6.5 seconds apart instead of 6. The node-level retry, which calls
+  Gemini again for every item, is kept on purpose and documented in the architecture.
+
+**Not changed**
+
+- The claim that more than 10 emails in one poll are lost does not hold for Gmail Trigger 1.4: its source queues the
+  extra message IDs in `pendingMessageIds` and fetches them on later polls.
+- `scripts/lib/n8n.sh` was flagged as unstaged. It was created after the review snapshot and is committed with the
+  scripts that use it.
+
+**Also found while testing the scripts**
+
+- The import and export scripts were run end to end against a fake `docker` (`tests/support/fake-docker`). Their exit
+  traps referred to local variables that no longer exist when the trap runs, so cleanup failed and temporary folders
+  were left behind. The folders are now global variables cleaned by a guarded function, and the round trip is a test:
+  an import followed by an export reproduces the committed workflow files byte for byte.
