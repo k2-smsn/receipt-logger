@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>receipt-logger</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 42rem; margin: 3rem auto; padding: 0 1rem; line-height: 1.6; color: #222; }
+  h1 { margin-bottom: 0.25rem; }
+  .lead { color: #555; margin-top: 0; }
+</style>
+</head>
+<body>
+<h1>receipt-logger</h1>
+<p class="lead">A personal, self-hosted tool that logs purchase receipts from Gmail into a Google Sheet.</p>
+
+<p>receipt-logger runs on its owner's own machine using n8n. It reads emails that carry the owner's
+<code>Receipts</code> label, extracts the store, date, items and amount, and writes one row per receipt to the
+owner's own Google Sheet. Once a week it emails the owner a short spending summary.</p>
+
+<p>It is a single-user tool. It is not offered as a service, and no one other than its owner signs in to it.</p>
+
+<p><a href="privacy.html">Privacy policy</a></p>
+</body>
+</html>
