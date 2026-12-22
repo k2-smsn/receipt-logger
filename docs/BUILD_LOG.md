@@ -154,3 +154,21 @@ staging slip.
   traps referred to local variables that no longer exist when the trap runs, so cleanup failed and temporary folders
   were left behind. The folders are now global variables cleaned by a guarded function, and the round trip is a test:
   an import followed by an export reproduces the committed workflow files byte for byte.
+
+## 2026-12-22: First complete run
+
+The first full run inside n8n stopped at three places before a row reached the sheet.
+
+- **Retired model.** Gemini answered `404 NOT_FOUND`: `gemini-2.5-flash` is no longer available to new API keys, and
+  Google named `gemini-3.5-flash-lite` as the replacement. The model name is written into the `Gemini: extract` URL at
+  import time, so changing `.env` alone did not help: the URL had to be edited in the editor too. `.env.example` and
+  the evaluation script now default to `gemini-3.5-flash-lite`. The request keeps `temperature: 0`. Google advises
+  the default temperature for Gemini 3 models, but extraction with a response schema returned complete JSON.
+- **Tab name.** The spreadsheet is found by ID and the tab by name. A new spreadsheet's tab is called `Sheet1`, so the
+  Sheets nodes failed until it was renamed `Receipts`.
+- **Header row.** The append succeeded but filled only `Date`, `Amount`, and `Logged At`. `Append to sheet` maps
+  fields to columns by exact header name and drops fields with no match, so the other five headers did not match the
+  names in the README. Retyping the header row fixed it. The same header feeds deduplication through
+  `Gmail Message ID`, so a wrong header also breaks the duplicate check.
+
+The duplicate, skip, weekly summary, and error notifier checks in the manual test plan are still to be run.

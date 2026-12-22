@@ -34,7 +34,7 @@ export async function evaluateExtraction(args) {
 function readConfig() {
   if (existsSync(path.join(ROOT, '.env'))) process.loadEnvFile(path.join(ROOT, '.env'));
   const apiKey = process.env.GEMINI_API_KEY ?? '';
-  const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+  const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
   if (apiKey === '') throw new Error('Set GEMINI_API_KEY in the environment or in .env');
   if (!MODEL_PATTERN.test(model)) throw new Error('GEMINI_MODEL has an unexpected format');
   return { apiKey, model };
